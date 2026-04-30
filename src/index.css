@@ -1,0 +1,26 @@
+@import "tailwindcss";
+@import "./print.css";
+
+@theme {
+  --color-leaf-50: #f1faea;
+  --color-leaf-100: #dcf2c8;
+  --color-leaf-200: #bbe294;
+  --color-leaf-300: #93cd5a;
+  --color-leaf-400: #74b835;
+  --color-leaf-500: #5a9a23;
+  --color-leaf-600: #427818;
+  --color-leaf-700: #335c14;
+  --color-leaf-800: #294a14;
+  --color-leaf-900: #1f3810;
+}
+
+html, body, #root {
+  height: 100%;
+  margin: 0;
+}
+
+body {
+  font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  color: #1f2937;
+  background: #fafaf7;
+}
