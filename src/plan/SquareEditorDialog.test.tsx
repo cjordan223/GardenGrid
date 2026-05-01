@@ -102,4 +102,60 @@ describe('SquareEditorDialog — plant date editing', () => {
     const fresh = await db.plantings.get(planting.id)
     expect(fresh?.plantDate).toBe('2026-05-14')
   })
+
+  it('round trips: edit date, Save, close dialog, reopen — new date is shown', async () => {
+    const { bed } = await seedSquareWithPlanting()
+    const target = { bedId: bed.id, sx: 0, sy: 0 }
+
+    function Harness({ open }: { open: boolean }) {
+      return <SquareEditorDialog target={open ? target : null} onClose={() => {}} />
+    }
+
+    const { rerender, unmount } = render(<Harness open={true} />)
+    await flushMicrotasks()
+
+    let dateInput = (await screen.findByDisplayValue('2026-04-30')) as HTMLInputElement
+    fireEvent.change(dateInput, { target: { value: '2026-05-14' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }))
+    await flushMicrotasks()
+
+    // Close
+    rerender(<Harness open={false} />)
+    await flushMicrotasks()
+
+    // Reopen
+    rerender(<Harness open={true} />)
+    await flushMicrotasks()
+
+    dateInput = (await screen.findByDisplayValue('2026-05-14')) as HTMLInputElement
+    expect(dateInput.value).toBe('2026-05-14')
+
+    // Final source-of-truth check
+    const stored = (await db.plantings.where('bedId').equals(bed.id).first())?.plantDate
+    expect(stored).toBe('2026-05-14')
+
+    unmount()
+  })
+
+  it('does not revert on rapid sequential edits + Save (no race)', async () => {
+    const { bed } = await seedSquareWithPlanting()
+    const target = { bedId: bed.id, sx: 0, sy: 0 }
+
+    render(<SquareEditorDialog target={target} onClose={() => {}} />)
+    await flushMicrotasks()
+
+    const dateInput = (await screen.findByDisplayValue('2026-04-30')) as HTMLInputElement
+
+    // Fire several rapid changes to simulate clicking around the picker
+    fireEvent.change(dateInput, { target: { value: '2026-05-01' } })
+    fireEvent.change(dateInput, { target: { value: '2026-05-07' } })
+    fireEvent.change(dateInput, { target: { value: '2026-05-14' } })
+    expect(dateInput.value).toBe('2026-05-14')
+
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }))
+    await flushMicrotasks()
+
+    const stored = (await db.plantings.where('bedId').equals(bed.id).first())?.plantDate
+    expect(stored).toBe('2026-05-14')
+  })
 })

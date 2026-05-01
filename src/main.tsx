@@ -8,6 +8,25 @@ import { CalendarPage } from './pages/CalendarPage'
 import { CatalogPage } from './pages/CatalogPage'
 import { SettingsPage } from './pages/SettingsPage'
 
+// When the service worker takes over with a new bundle, reload the page so
+// the user is actually running the latest code instead of the cached one.
+// Skip the reload on first registration (no previous controller to replace).
+if ('serviceWorker' in navigator) {
+  let hadController = !!navigator.serviceWorker.controller
+  let reloading = false
+  navigator.serviceWorker.addEventListener('controllerchange', () => {
+    if (reloading) return
+    if (!hadController) {
+      hadController = true
+      return
+    }
+    reloading = true
+    window.location.reload()
+  })
+}
+
+console.info(`[garden-grid] build ${__BUILD_TIME__}`)
+
 const router = createBrowserRouter([
   {
     path: '/',

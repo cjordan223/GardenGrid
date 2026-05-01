@@ -183,6 +183,10 @@ export function SettingsPage() {
           {error ?? status}
         </div>
       )}
+
+      <p className="mt-6 text-center text-[10px] uppercase tracking-wide text-stone-400">
+        Build {__BUILD_TIME__}
+      </p>
     </div>
   )
 }
