@@ -141,12 +141,13 @@ function PlantingRow({
   planting: Planting
   onDelete: () => void
 }) {
+  // Local edit buffer. Seeded once on mount; do NOT auto-sync from the
+  // `planting` prop on subsequent renders or unsaved edits get clobbered
+  // every time the live query re-emits (the prop is a fresh object even
+  // when its data is unchanged). Save commits the draft. The PlantingRow
+  // has `key={p.id}` upstream, so switching to a different planting
+  // remounts the row and re-seeds the buffer correctly.
   const [draft, setDraft] = useState<Planting>(planting)
-
-  // Reflect external changes (live query) into the draft.
-  useEffect(() => {
-    setDraft(planting)
-  }, [planting])
 
   const logs = useLiveQuery(() => logsRepo.byPlanting(planting.id), [planting.id])
   const planted = logs?.some((l) => l.kind === 'planted')

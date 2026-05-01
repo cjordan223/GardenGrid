@@ -1,6 +1,15 @@
 import { db } from '../schema'
 import { Planting } from '../zod'
 
+async function deleteLogsFor(plantingIds: string[]) {
+  if (plantingIds.length === 0) return
+  const logIds = await db.logEntries
+    .where('plantingId')
+    .anyOf(plantingIds)
+    .primaryKeys()
+  if (logIds.length) await db.logEntries.bulkDelete(logIds)
+}
+
 export const plantingsRepo = {
   byBed: (bedId: string) => db.plantings.where('bedId').equals(bedId).toArray(),
   bySquare: (bedId: string, sx: number, sy: number) =>
@@ -11,9 +20,17 @@ export const plantingsRepo = {
     await db.plantings.put(parsed)
     return parsed
   },
-  delete: (id: string) => db.plantings.delete(id),
+  delete: async (id: string) => {
+    await db.transaction('rw', [db.plantings, db.logEntries], async () => {
+      await deleteLogsFor([id])
+      await db.plantings.delete(id)
+    })
+  },
   deleteByBed: async (bedId: string) => {
-    const ids = await db.plantings.where('bedId').equals(bedId).primaryKeys()
-    await db.plantings.bulkDelete(ids)
+    await db.transaction('rw', [db.plantings, db.logEntries], async () => {
+      const ids = (await db.plantings.where('bedId').equals(bedId).primaryKeys()) as string[]
+      await deleteLogsFor(ids)
+      await db.plantings.bulkDelete(ids)
+    })
   },
 }

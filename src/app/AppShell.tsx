@@ -2,6 +2,7 @@ import { useEffect } from 'react'
 import { NavLink, Outlet } from 'react-router-dom'
 import { gardensRepo } from '../db/repos/gardens'
 import { seedStarterCropsIfEmpty } from '../db/seed'
+import { cleanupOrphans } from '../db/cleanup'
 
 const navItems = [
   { to: '/plan', label: 'Plan', icon: '🌱' },
@@ -14,6 +15,13 @@ export function AppShell() {
   useEffect(() => {
     void gardensRepo.ensureDefault()
     void seedStarterCropsIfEmpty()
+    void cleanupOrphans().then((r) => {
+      if (r.plantings || r.logs) {
+        console.log(
+          `[garden-grid] cleaned ${r.plantings} orphan planting(s), ${r.logs} orphan log(s)`
+        )
+      }
+    })
   }, [])
 
   return (
