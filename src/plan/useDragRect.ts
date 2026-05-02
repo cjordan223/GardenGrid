@@ -1,6 +1,6 @@
 import { useCallback, useRef, useState } from 'react'
 
-export type CellRect = { x: number; y: number; w: number; h: number }
+type CellRect = { x: number; y: number; w: number; h: number }
 
 type Args = {
   cellSize: number

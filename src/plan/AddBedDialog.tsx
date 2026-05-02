@@ -1,8 +1,8 @@
 import * as Dialog from '@radix-ui/react-dialog'
 import { useState } from 'react'
-import { Bed as BedSchema } from '../db/zod'
-import type { Bed } from '../db/zod'
-import { bedsRepo } from '../db/repos/beds'
+import { useAppData } from '../data/app-data-context'
+import { Bed as BedSchema } from '../data/zod'
+import type { Bed } from '../data/zod'
 import { newId } from '../lib/id'
 
 type Props = {
@@ -12,18 +12,14 @@ type Props = {
   existingBeds: Bed[]
 }
 
-/**
- * Find the smallest top-left position where a w×h bed fits without overlap.
- * Searches a limited region; falls back to (0, max-bottom) if nothing fits.
- */
 function findFreeSlot(w: number, h: number, beds: Bed[]): { x: number; y: number } {
   for (let y = 0; y < 40; y++) {
     for (let x = 0; x < 40; x++) {
       const candidate = { x, y, w, h }
-      if (!beds.some((b) => overlap(candidate, b))) return { x, y }
+      if (!beds.some((bed) => overlap(candidate, bed))) return { x, y }
     }
   }
-  const maxBottom = beds.reduce((m, b) => Math.max(m, b.y + b.h), 0)
+  const maxBottom = beds.reduce((max, bed) => Math.max(max, bed.y + bed.h), 0)
   return { x: 0, y: maxBottom + 1 }
 }
 
@@ -34,7 +30,10 @@ function overlap(
   return a.x < b.x + b.w && a.x + a.w > b.x && a.y < b.y + b.h && a.y + a.h > b.y
 }
 
+const inputClass = 'rounded-lg border border-soil-200 px-3 py-2 text-sm text-soil-800 transition-colors focus:border-leaf-400 focus:outline-none'
+
 export function AddBedDialog({ open, onOpenChange, gardenId, existingBeds }: Props) {
+  const { saveBed } = useAppData()
   const [w, setW] = useState(4)
   const [h, setH] = useState(4)
   const [title, setTitle] = useState('')
@@ -53,9 +52,9 @@ export function AddBedDialog({ open, onOpenChange, gardenId, existingBeds }: Pro
         w,
         h,
         title,
-        updatedAt: 0,
+        updatedAt: new Date().toISOString(),
       })
-      await bedsRepo.put(bed)
+      await saveBed(bed)
       onOpenChange(false)
       setTitle('')
       setW(4)
@@ -68,43 +67,43 @@ export function AddBedDialog({ open, onOpenChange, gardenId, existingBeds }: Pro
   return (
     <Dialog.Root open={open} onOpenChange={onOpenChange}>
       <Dialog.Portal>
-        <Dialog.Overlay className="fixed inset-0 bg-black/40" />
-        <Dialog.Content className="fixed left-1/2 top-1/2 w-[min(420px,90vw)] -translate-x-1/2 -translate-y-1/2 rounded-lg bg-white p-5 shadow-xl">
-          <Dialog.Title className="text-lg font-semibold text-leaf-800">Add a bed</Dialog.Title>
-          <Dialog.Description className="mt-0.5 text-sm text-stone-500">
-            Sized in 1ft squares. The bed lands at the first empty slot.
+        <Dialog.Overlay className="fixed inset-0 bg-soil-900/40" />
+        <Dialog.Content className="fixed left-1/2 top-1/2 w-[min(420px,90vw)] -translate-x-1/2 -translate-y-1/2 rounded-xl bg-white p-6 shadow-xl shadow-soil-900/20">
+          <Dialog.Title className="font-display text-lg font-semibold text-leaf-800">Add a bed</Dialog.Title>
+          <Dialog.Description className="mt-1 text-sm text-soil-400">
+            Sized in 1-foot squares. Placed at the first available slot.
           </Dialog.Description>
           <div className="mt-4 space-y-3 text-sm">
-            <label className="flex flex-col gap-1">
-              <span className="text-xs uppercase tracking-wide text-stone-500">Title (optional)</span>
+            <label className="flex flex-col gap-1.5">
+              <span className="text-xs uppercase tracking-wide text-soil-400">Title (optional)</span>
               <input
                 type="text"
                 value={title}
                 onChange={(e) => setTitle(e.target.value)}
-                className="rounded border border-stone-300 px-2 py-1.5"
+                className={inputClass}
               />
             </label>
             <div className="grid grid-cols-2 gap-3">
-              <label className="flex flex-col gap-1">
-                <span className="text-xs uppercase tracking-wide text-stone-500">Width</span>
+              <label className="flex flex-col gap-1.5">
+                <span className="text-xs uppercase tracking-wide text-soil-400">Width</span>
                 <input
                   type="number"
                   min={1}
                   max={20}
                   value={w}
                   onChange={(e) => setW(Math.min(20, Math.max(1, Number(e.target.value || 1))))}
-                  className="rounded border border-stone-300 px-2 py-1.5"
+                  className={inputClass}
                 />
               </label>
-              <label className="flex flex-col gap-1">
-                <span className="text-xs uppercase tracking-wide text-stone-500">Height</span>
+              <label className="flex flex-col gap-1.5">
+                <span className="text-xs uppercase tracking-wide text-soil-400">Height</span>
                 <input
                   type="number"
                   min={1}
                   max={20}
                   value={h}
                   onChange={(e) => setH(Math.min(20, Math.max(1, Number(e.target.value || 1))))}
-                  className="rounded border border-stone-300 px-2 py-1.5"
+                  className={inputClass}
                 />
               </label>
             </div>
@@ -114,7 +113,7 @@ export function AddBedDialog({ open, onOpenChange, gardenId, existingBeds }: Pro
             <Dialog.Close asChild>
               <button
                 type="button"
-                className="rounded-md border border-stone-300 px-3 py-1.5 text-sm hover:bg-stone-50"
+                className="rounded-lg border border-soil-200 px-4 py-2 text-sm text-soil-600 transition-colors hover:bg-soil-50"
               >
                 Cancel
               </button>
@@ -122,9 +121,9 @@ export function AddBedDialog({ open, onOpenChange, gardenId, existingBeds }: Pro
             <button
               type="button"
               onClick={() => void create()}
-              className="rounded-md bg-leaf-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-leaf-700"
+              className="rounded-lg bg-terra-500 px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-terra-600"
             >
-              Add {w}×{h}
+              Add {w}×{h} bed
             </button>
           </div>
         </Dialog.Content>

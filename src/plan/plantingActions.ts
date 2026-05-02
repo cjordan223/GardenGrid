@@ -1,25 +1,20 @@
-import { Planting } from '../db/zod'
-import type { Crop } from '../db/zod'
-import { plantingsRepo } from '../db/repos/plantings'
+import { Planting } from '../data/zod'
+import type { CatalogCrop } from '../data/zod'
 import { newId } from '../lib/id'
-import { todayISO, harvestEndDate, toISODate } from './squareUtils'
+import { squareKey } from './planStore'
+import { harvestEndDate, toISODate, todayISO } from './squareUtils'
 
 const MAX_PLANTINGS = 3
 
-/**
- * Place a crop into one square. Adds to the replant queue if the square
- * already has plantings (up to MAX_PLANTINGS); subsequent plantings start
- * when the previous one's harvest window ends.
- *
- * Returns true if a planting was created, false if the square was full.
- */
 export async function plantCropInSquare(
+  plantingsBySquare: Map<string, Planting[]>,
+  savePlanting: (planting: Planting) => Promise<void>,
   bedId: string,
   sx: number,
   sy: number,
-  crop: Crop
+  crop: CatalogCrop
 ): Promise<boolean> {
-  const existing = await plantingsRepo.bySquare(bedId, sx, sy)
+  const existing = plantingsBySquare.get(squareKey(bedId, sx, sy)) ?? []
   if (existing.length >= MAX_PLANTINGS) return false
 
   const prev = existing[existing.length - 1]
@@ -29,7 +24,7 @@ export async function plantCropInSquare(
     bedId,
     sx,
     sy,
-    cropId: crop.id,
+    sourceCropId: crop.source === 'user' ? crop.id : null,
     cropName: crop.name,
     plantsPerSq: crop.plantsPerSq,
     plantDate,
@@ -40,21 +35,30 @@ export async function plantCropInSquare(
     sequenceIndex: existing.length,
     parentPlantingId: prev?.id ?? null,
   })
-  await plantingsRepo.put(planting)
+  await savePlanting(planting)
   return true
 }
 
-/**
- * Plant the same crop into many squares. Skips squares that are full.
- * Returns the count of plantings actually created.
- */
 export async function plantCropInMany(
+  plantingsBySquare: Map<string, Planting[]>,
+  savePlanting: (planting: Planting) => Promise<void>,
   squares: Array<{ bedId: string; sx: number; sy: number }>,
-  crop: Crop
+  crop: CatalogCrop
 ): Promise<number> {
   let created = 0
-  for (const s of squares) {
-    if (await plantCropInSquare(s.bedId, s.sx, s.sy, crop)) created++
+  for (const square of squares) {
+    if (
+      await plantCropInSquare(
+        plantingsBySquare,
+        savePlanting,
+        square.bedId,
+        square.sx,
+        square.sy,
+        crop
+      )
+    ) {
+      created++
+    }
   }
   return created
 }

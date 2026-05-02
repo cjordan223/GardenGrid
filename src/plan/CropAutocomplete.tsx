@@ -1,25 +1,24 @@
-import { useLiveQuery } from 'dexie-react-hooks'
-import { cropsRepo } from '../db/repos/crops'
-import type { Crop } from '../db/zod'
+import { useAppData } from '../data/app-data-context'
+import type { CatalogCrop } from '../data/zod'
 
 type Props = {
   value: string
   onChange: (value: string) => void
-  onPickCrop: (crop: Crop) => void
+  onPickCrop: (crop: CatalogCrop) => void
 }
 
 export function CropAutocomplete({ value, onChange, onPickCrop }: Props) {
-  const crops = useLiveQuery(() => cropsRepo.list(), [])
+  const { catalog } = useAppData()
 
   function tryMatch(name: string) {
-    const m = (crops ?? []).find((c) => c.name.toLowerCase() === name.trim().toLowerCase())
-    if (m) onPickCrop(m)
+    const match = catalog.find((crop) => crop.name.toLowerCase() === name.trim().toLowerCase())
+    if (match) onPickCrop(match)
   }
 
   return (
     <>
       <input
-        list="sfg-crop-names"
+        list="garden-grid-crop-names"
         value={value}
         onChange={(e) => {
           onChange(e.target.value)
@@ -29,10 +28,10 @@ export function CropAutocomplete({ value, onChange, onPickCrop }: Props) {
         placeholder="Type or pick a crop"
         className="w-full rounded border border-stone-300 px-2 py-1.5"
       />
-      <datalist id="sfg-crop-names">
-        {(crops ?? []).map((c) => (
-          <option key={c.id} value={c.name}>
-            {c.plantsPerSq}/sq · {c.daysToMaturity}d
+      <datalist id="garden-grid-crop-names">
+        {catalog.map((crop) => (
+          <option key={crop.id} value={crop.name}>
+            {crop.plantsPerSq}/sq · {crop.daysToMaturity}d
           </option>
         ))}
       </datalist>

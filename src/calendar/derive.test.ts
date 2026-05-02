@@ -1,16 +1,16 @@
 import { describe, expect, it } from 'vitest'
 import { deriveTasks } from './derive'
-import type { Crop, LogEntry, Planting } from '../db/zod'
+import type { CatalogCrop, LogEntry, Planting, StarterCrop } from '../data/zod'
 
 const TODAY = '2026-05-01'
 
-function planting(over: Partial<Planting> = {}): Planting {
+function planting(overrides: Partial<Planting> = {}): Planting {
   return {
     id: 'p1',
     bedId: 'b1',
     sx: 0,
     sy: 0,
-    cropId: 'c-tomato',
+    sourceCropId: 'c-tomato',
     cropName: 'Tomato',
     plantsPerSq: 1,
     plantDate: TODAY,
@@ -20,11 +20,11 @@ function planting(over: Partial<Planting> = {}): Planting {
     note: '',
     sequenceIndex: 0,
     parentPlantingId: null,
-    ...over,
+    ...overrides,
   }
 }
 
-function tomato(over: Partial<Crop> = {}): Crop {
+function tomato(overrides: Partial<StarterCrop> = {}): CatalogCrop {
   return {
     id: 'c-tomato',
     name: 'Tomato',
@@ -36,27 +36,27 @@ function tomato(over: Partial<Crop> = {}): Crop {
     lifecycle: 'annual',
     notes: '',
     source: 'starter',
-    ...over,
+    ...overrides,
   }
 }
 
-function log(over: Partial<LogEntry> = {}): LogEntry {
+function log(overrides: Partial<LogEntry> = {}): LogEntry {
   return {
     id: 'l-' + Math.random().toString(36).slice(2),
     plantingId: 'p1',
     kind: 'planted',
     occurredOn: TODAY,
     note: '',
-    ...over,
+    ...overrides,
   }
 }
 
-const W = (days: number = 14) => ({ start: TODAY, end: addDaysISO(TODAY, days), now: TODAY })
+const windowArgs = (days: number = 14) => ({ start: TODAY, end: addDaysISO(TODAY, days), now: TODAY })
 
 function addDaysISO(iso: string, days: number) {
-  const d = new Date(iso)
-  d.setDate(d.getDate() + days)
-  return d.toISOString().slice(0, 10)
+  const date = new Date(iso)
+  date.setDate(date.getDate() + days)
+  return date.toISOString().slice(0, 10)
 }
 
 describe('deriveTasks', () => {
@@ -65,9 +65,9 @@ describe('deriveTasks', () => {
       plantings: [planting()],
       crops: [],
       logs: [],
-      ...W(120),
+      ...windowArgs(120),
     })
-    const kinds = tasks.map((t) => t.kind).sort()
+    const kinds = tasks.map((task) => task.kind).sort()
     expect(kinds).toEqual(['harvest', 'plant'])
   })
 
@@ -76,9 +76,9 @@ describe('deriveTasks', () => {
       plantings: [planting()],
       crops: [tomato({ wateringIntervalDays: 2, fertilizingIntervalDays: 0 })],
       logs: [],
-      ...W(10),
+      ...windowArgs(10),
     })
-    const water = tasks.filter((t) => t.kind === 'water').map((t) => t.dueOn)
+    const water = tasks.filter((task) => task.kind === 'water').map((task) => task.dueOn)
     expect(water).toEqual([
       addDaysISO(TODAY, 2),
       addDaysISO(TODAY, 4),
@@ -93,10 +93,10 @@ describe('deriveTasks', () => {
       plantings: [planting()],
       crops: [tomato()],
       logs: [log({ kind: 'planted', occurredOn: TODAY })],
-      ...W(120),
+      ...windowArgs(120),
     })
-    expect(tasks.find((t) => t.kind === 'plant')).toBeUndefined()
-    expect(tasks.find((t) => t.kind === 'harvest')).toBeDefined()
+    expect(tasks.find((task) => task.kind === 'plant')).toBeUndefined()
+    expect(tasks.find((task) => task.kind === 'harvest')).toBeDefined()
   })
 
   it('suppresses everything once harvested', () => {
@@ -104,7 +104,7 @@ describe('deriveTasks', () => {
       plantings: [planting()],
       crops: [tomato()],
       logs: [log({ kind: 'harvested', occurredOn: TODAY })],
-      ...W(120),
+      ...windowArgs(120),
     })
     expect(tasks).toHaveLength(0)
   })
@@ -114,9 +114,9 @@ describe('deriveTasks', () => {
       plantings: [planting({ plantDate: addDaysISO(TODAY, -10) })],
       crops: [tomato({ wateringIntervalDays: 3, fertilizingIntervalDays: 0 })],
       logs: [log({ kind: 'watered', occurredOn: TODAY })],
-      ...W(8),
+      ...windowArgs(8),
     })
-    const water = tasks.filter((t) => t.kind === 'water').map((t) => t.dueOn)
+    const water = tasks.filter((task) => task.kind === 'water').map((task) => task.dueOn)
     expect(water[0]).toBe(addDaysISO(TODAY, 3))
   })
 
@@ -125,9 +125,9 @@ describe('deriveTasks', () => {
       plantings: [planting()],
       crops: [tomato({ fertilizingIntervalDays: 0 })],
       logs: [],
-      ...W(60),
+      ...windowArgs(60),
     })
-    expect(tasks.find((t) => t.kind === 'fertilize')).toBeUndefined()
+    expect(tasks.find((task) => task.kind === 'fertilize')).toBeUndefined()
   })
 
   it('does not emit recurring tasks before plant date', () => {
@@ -135,10 +135,10 @@ describe('deriveTasks', () => {
       plantings: [planting({ plantDate: addDaysISO(TODAY, 5) })],
       crops: [tomato({ wateringIntervalDays: 1, fertilizingIntervalDays: 0 })],
       logs: [],
-      ...W(20),
+      ...windowArgs(20),
     })
-    const water = tasks.filter((t) => t.kind === 'water')
-    expect(water.every((t) => t.dueOn >= addDaysISO(TODAY, 5))).toBe(true)
+    const water = tasks.filter((task) => task.kind === 'water')
+    expect(water.every((task) => task.dueOn >= addDaysISO(TODAY, 5))).toBe(true)
   })
 
   it('does not emit recurring tasks after harvest end', () => {
@@ -146,10 +146,10 @@ describe('deriveTasks', () => {
       plantings: [planting({ plantDate: TODAY, daysToHarvest: 5, harvestDuration: 0 })],
       crops: [tomato({ wateringIntervalDays: 1, fertilizingIntervalDays: 0 })],
       logs: [],
-      ...W(30),
+      ...windowArgs(30),
     })
-    const water = tasks.filter((t) => t.kind === 'water').map((t) => t.dueOn)
-    expect(water.every((d) => d <= addDaysISO(TODAY, 5))).toBe(true)
+    const water = tasks.filter((task) => task.kind === 'water').map((task) => task.dueOn)
+    expect(water.every((dueOn) => dueOn <= addDaysISO(TODAY, 5))).toBe(true)
   })
 
   it('emits independent task streams per planting (replant queue)', () => {
@@ -171,21 +171,21 @@ describe('deriveTasks', () => {
       now: TODAY,
     })
     const byPlanting = new Map<string, number>()
-    for (const t of tasks) {
-      byPlanting.set(t.plantingId, (byPlanting.get(t.plantingId) ?? 0) + 1)
+    for (const task of tasks) {
+      byPlanting.set(task.plantingId, (byPlanting.get(task.plantingId) ?? 0) + 1)
     }
     expect(byPlanting.get('p1')).toBeGreaterThan(0)
     expect(byPlanting.get('p2')).toBeGreaterThan(0)
   })
 
-  it('matches crops by name when cropId is null', () => {
+  it('matches crops by name when sourceCropId is null', () => {
     const tasks = deriveTasks({
-      plantings: [planting({ cropId: null })],
+      plantings: [planting({ sourceCropId: null })],
       crops: [tomato({ wateringIntervalDays: 5, fertilizingIntervalDays: 0 })],
       logs: [],
-      ...W(20),
+      ...windowArgs(20),
     })
-    expect(tasks.some((t) => t.kind === 'water')).toBe(true)
+    expect(tasks.some((task) => task.kind === 'water')).toBe(true)
   })
 
   it('marks past dates as overdue', () => {
@@ -197,8 +197,8 @@ describe('deriveTasks', () => {
       end: addDaysISO(TODAY, 90),
       now: TODAY,
     })
-    const plant = tasks.find((t) => t.kind === 'plant')
-    expect(plant?.overdue).toBe(true)
+    const plantTask = tasks.find((task) => task.kind === 'plant')
+    expect(plantTask?.overdue).toBe(true)
   })
 
   it('respects window range for plant task', () => {
@@ -210,7 +210,7 @@ describe('deriveTasks', () => {
       end: addDaysISO(TODAY, 7),
       now: TODAY,
     })
-    expect(tasks.find((t) => t.kind === 'plant')).toBeUndefined()
+    expect(tasks.find((task) => task.kind === 'plant')).toBeUndefined()
   })
 
   it('output is sorted by dueOn', () => {
@@ -218,10 +218,10 @@ describe('deriveTasks', () => {
       plantings: [planting()],
       crops: [tomato({ wateringIntervalDays: 1, fertilizingIntervalDays: 5 })],
       logs: [],
-      ...W(20),
+      ...windowArgs(20),
     })
-    for (let i = 1; i < tasks.length; i++) {
-      expect(tasks[i - 1].dueOn <= tasks[i].dueOn).toBe(true)
+    for (let index = 1; index < tasks.length; index++) {
+      expect(tasks[index - 1].dueOn <= tasks[index].dueOn).toBe(true)
     }
   })
 })

@@ -2,9 +2,8 @@ import * as ContextMenu from '@radix-ui/react-context-menu'
 import { useDraggable } from '@dnd-kit/core'
 import { CSS } from '@dnd-kit/utilities'
 import { useState } from 'react'
-import type { Bed } from '../db/zod'
-import { bedsRepo } from '../db/repos/beds'
-import { plantingsRepo } from '../db/repos/plantings'
+import { useAppData } from '../data/app-data-context'
+import type { Bed } from '../data/zod'
 import { usePlanStore } from './planStore'
 import { Item } from './contextMenuPrimitives'
 import { Square } from './Square'
@@ -13,15 +12,19 @@ export function BedView({
   bed,
   cellSize,
   onOpenSquare,
+  layoutEditMode,
 }: {
   bed: Bed
   cellSize: number
   onOpenSquare: (bedId: string, sx: number, sy: number) => void
+  layoutEditMode: boolean
 }) {
   const setClipboardBed = usePlanStore((s) => s.setClipboardBed)
+  const { clearBedPlantings, deleteBed } = useAppData()
   const { attributes, listeners, setNodeRef, transform, isDragging } = useDraggable({
     id: bed.id,
     data: { kind: 'bed', bed },
+    disabled: !layoutEditMode,
   })
 
   const left = bed.x * cellSize
@@ -34,8 +37,8 @@ export function BedView({
       <ContextMenu.Trigger asChild>
         <div
           ref={setNodeRef}
-          {...listeners}
-          {...attributes}
+          {...(layoutEditMode ? listeners : {})}
+          {...(layoutEditMode ? attributes : {})}
           style={{
             position: 'absolute',
             left,
@@ -44,28 +47,20 @@ export function BedView({
             height,
             transform: CSS.Translate.toString(transform),
             opacity: isDragging ? 0.7 : 1,
-            cursor: isDragging ? 'grabbing' : 'grab',
+            cursor: layoutEditMode ? (isDragging ? 'grabbing' : 'grab') : 'default',
           }}
-          className="rounded border-2 border-leaf-400 bg-leaf-50/80 shadow-sm"
+          className="rounded border-2 border-soil-400 bg-soil-50/90 shadow-sm"
         >
           <BedTitle bed={bed} />
           <SquareGrid bed={bed} cellSize={cellSize} onOpenSquare={onOpenSquare} />
         </div>
       </ContextMenu.Trigger>
       <ContextMenu.Portal>
-        <ContextMenu.Content className="min-w-[160px] rounded-md border border-stone-200 bg-white py-1 shadow-md">
-          <Item
-            onSelect={() =>
-              setClipboardBed({ w: bed.w, h: bed.h, title: bed.title })
-            }
-          >
-            Copy bed
-          </Item>
-          <Item onSelect={() => void plantingsRepo.deleteByBed(bed.id)}>
-            Clear all squares
-          </Item>
-          <ContextMenu.Separator className="my-1 h-px bg-stone-100" />
-          <Item destructive onSelect={() => void bedsRepo.delete(bed.id)}>
+        <ContextMenu.Content className="min-w-[160px] rounded-lg border border-soil-200 bg-white py-1 shadow-lg shadow-soil-900/10">
+          <Item onSelect={() => setClipboardBed({ w: bed.w, h: bed.h, title: bed.title })}>Copy bed</Item>
+          <Item onSelect={() => void clearBedPlantings(bed.id)}>Clear all squares</Item>
+          <ContextMenu.Separator className="my-1 h-px bg-soil-100" />
+          <Item destructive onSelect={() => void deleteBed(bed.id)}>
             Delete bed
           </Item>
         </ContextMenu.Content>
@@ -75,19 +70,18 @@ export function BedView({
 }
 
 function BedTitle({ bed }: { bed: Bed }) {
+  const { saveBed } = useAppData()
   const [editing, setEditing] = useState(false)
   const [draft, setDraft] = useState(bed.title)
 
   async function commit() {
     setEditing(false)
-    if (draft !== bed.title) {
-      await bedsRepo.put({ ...bed, title: draft })
-    }
+    if (draft !== bed.title) await saveBed({ ...bed, title: draft })
   }
 
   return (
     <div
-      className="absolute -top-6 left-0 right-0 flex items-center text-xs text-leaf-700"
+      className="absolute -top-6 left-0 right-0 flex items-center text-xs text-soil-600"
       onPointerDown={(e) => e.stopPropagation()}
     >
       {editing ? (
@@ -103,7 +97,7 @@ function BedTitle({ bed }: { bed: Bed }) {
               setEditing(false)
             }
           }}
-          className="w-full rounded border border-leaf-300 bg-white px-1 py-0.5"
+          className="w-full rounded border border-soil-300 bg-white px-1 py-0.5"
         />
       ) : (
         <button
@@ -115,9 +109,9 @@ function BedTitle({ bed }: { bed: Bed }) {
           }}
           className="truncate text-left hover:underline"
         >
-          {bed.title || <span className="italic text-stone-400">untitled</span>}{' '}
-          <span className="text-stone-400">
-            {bed.w}×{bed.h}
+          {bed.title || <span className="italic text-soil-300">untitled</span>}{' '}
+          <span className="text-soil-400">
+            {bed.w}x{bed.h}
           </span>
         </button>
       )}

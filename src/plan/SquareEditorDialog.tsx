@@ -1,11 +1,9 @@
-import * as Dialog from '@radix-ui/react-dialog'
-import { useEffect, useState } from 'react'
-import { useLiveQuery } from 'dexie-react-hooks'
-import { plantingsRepo } from '../db/repos/plantings'
-import { logsRepo } from '../db/repos/logs'
-import type { Crop, LogEntry, Planting } from '../db/zod'
-import { Planting as PlantingSchema } from '../db/zod'
+import { useState } from 'react'
+import { useAppData } from '../data/app-data-context'
+import type { CatalogCrop, LogEntry, Planting } from '../data/zod'
+import { Planting as PlantingSchema } from '../data/zod'
 import { newId } from '../lib/id'
+import { squareKey } from './planStore'
 import { CropAutocomplete } from './CropAutocomplete'
 import { CatalogPicker } from './CatalogPicker'
 import { harvestEndDate, harvestStartDate, toISODate, todayISO } from './squareUtils'
@@ -20,49 +18,31 @@ type Props = {
 }
 
 export function SquareEditorDialog({ target, onClose }: Props) {
-  const open = target !== null
-  return (
-    <Dialog.Root open={open} onOpenChange={(v) => !v && onClose()}>
-      <Dialog.Portal>
-        <Dialog.Overlay className="fixed inset-0 bg-black/40" />
-        <Dialog.Content className="fixed left-1/2 top-1/2 w-[min(640px,92vw)] max-h-[88vh] -translate-x-1/2 -translate-y-1/2 overflow-auto rounded-lg bg-white p-5 shadow-xl">
-          {target && <Body target={target} onClose={onClose} />}
-        </Dialog.Content>
-      </Dialog.Portal>
-    </Dialog.Root>
-  )
+  if (!target) return null
+
+  return <Body key={squareKey(target.bedId, target.sx, target.sy)} target={target} onClose={onClose} />
 }
 
 function Body({ target, onClose }: { target: NonNullable<Target>; onClose: () => void }) {
-  const plantings = useLiveQuery(
-    () => plantingsRepo.bySquare(target.bedId, target.sx, target.sy),
-    [target.bedId, target.sx, target.sy]
-  )
+  const { deletePlanting, plantingsBySquare, savePlanting } = useAppData()
+  const plantings = plantingsBySquare.get(squareKey(target.bedId, target.sx, target.sy)) ?? []
+  const startedEmpty = plantings.length === 0
+  const [pickingNew, setPickingNew] = useState(() => startedEmpty)
 
-  // Inline "add planting" picker state — we don't persist a placeholder row.
-  const [pickingNew, setPickingNew] = useState(false)
-
-  const startedEmpty = plantings?.length === 0
-
-  // Auto-open the picker the first time someone opens an empty square.
-  useEffect(() => {
-    if (startedEmpty && !pickingNew) setPickingNew(true)
-  }, [startedEmpty, pickingNew])
-
-  const seq = plantings?.length ?? 0
-  const prev = plantings?.[seq - 1]
+  const seq = plantings.length
+  const prev = plantings[seq - 1]
   const defaultPlantDate = prev ? toISODate(harvestEndDate(prev)) : todayISO()
 
-  async function commitNew(crop: Crop | null, freeformName?: string) {
+  async function commitNew(crop: CatalogCrop | null, freeformName?: string) {
     const name = (crop?.name ?? freeformName ?? '').trim()
     if (!name) return
     if (seq >= MAX_PLANTINGS) return
-    const p = PlantingSchema.parse({
+    const planting = PlantingSchema.parse({
       id: newId(),
       bedId: target.bedId,
       sx: target.sx,
       sy: target.sy,
-      cropId: crop?.id ?? null,
+      sourceCropId: crop?.source === 'user' ? crop.id : null,
       cropName: name,
       plantsPerSq: crop?.plantsPerSq ?? 1,
       plantDate: defaultPlantDate,
@@ -73,28 +53,33 @@ function Body({ target, onClose }: { target: NonNullable<Target>; onClose: () =>
       sequenceIndex: seq,
       parentPlantingId: prev?.id ?? null,
     })
-    await plantingsRepo.put(p)
+    await savePlanting(planting)
     setPickingNew(false)
-    if (startedEmpty) onClose()
-  }
-
-  async function deletePlanting(id: string) {
-    await plantingsRepo.delete(id)
   }
 
   return (
     <>
-      <Dialog.Title className="text-lg font-semibold text-leaf-800">
-        Square ({target.sx + 1}, {target.sy + 1})
-      </Dialog.Title>
-      <Dialog.Description className="mt-0.5 text-sm text-stone-500">
-        Up to {MAX_PLANTINGS} plantings in sequence. Each one's plant date defaults to when the
-        previous one's harvest window ends.
-      </Dialog.Description>
+      <div className="flex items-start justify-between gap-3">
+        <div>
+          <h3 className="text-lg font-semibold text-leaf-800">
+            Square ({target.sx + 1}, {target.sy + 1})
+          </h3>
+          <p className="mt-0.5 text-sm text-stone-500">
+            Up to {MAX_PLANTINGS} plantings in sequence. Each plant date defaults to when the previous harvest window ends.
+          </p>
+        </div>
+        <button
+          type="button"
+          onClick={onClose}
+          className="shrink-0 rounded-md border border-stone-300 px-3 py-1.5 text-sm hover:bg-stone-50"
+        >
+          Summary
+        </button>
+      </div>
 
       <div className="mt-4 space-y-3">
-        {(plantings ?? []).map((p) => (
-          <PlantingRow key={p.id} planting={p} onDelete={() => void deletePlanting(p.id)} />
+        {plantings.map((planting) => (
+          <PlantingRow key={planting.id} planting={planting} onDelete={() => void deletePlanting(planting.id)} />
         ))}
 
         {pickingNew && seq < MAX_PLANTINGS && (
@@ -119,16 +104,7 @@ function Body({ target, onClose }: { target: NonNullable<Target>; onClose: () =>
             {seq === 0 ? 'Add planting' : 'Replant'}
           </button>
         )}
-        {seq >= MAX_PLANTINGS && (
-          <span className="text-xs text-stone-400">Max {MAX_PLANTINGS} plantings reached.</span>
-        )}
-        <button
-          type="button"
-          onClick={onClose}
-          className="ml-auto rounded-md border border-stone-300 px-3 py-1.5 text-sm hover:bg-stone-50"
-        >
-          Done
-        </button>
+        {seq >= MAX_PLANTINGS && <span className="text-xs text-stone-400">Max {MAX_PLANTINGS} plantings reached.</span>}
       </div>
     </>
   )
@@ -141,43 +117,49 @@ function PlantingRow({
   planting: Planting
   onDelete: () => void
 }) {
-  // Local edit buffer. Seeded once on mount; do NOT auto-sync from the
-  // `planting` prop on subsequent renders or unsaved edits get clobbered
-  // every time the live query re-emits (the prop is a fresh object even
-  // when its data is unchanged). Save commits the draft. The PlantingRow
-  // has `key={p.id}` upstream, so switching to a different planting
-  // remounts the row and re-seeds the buffer correctly.
+  const { addLog, deleteLog, logsByPlanting, savePlanting } = useAppData()
   const [draft, setDraft] = useState<Planting>(planting)
-
-  const logs = useLiveQuery(() => logsRepo.byPlanting(planting.id), [planting.id])
-  const planted = logs?.some((l) => l.kind === 'planted')
-  const harvested = logs?.some((l) => l.kind === 'harvested')
+  const logs = logsByPlanting.get(planting.id) ?? []
+  const planted = logs.some((log) => log.kind === 'planted')
+  const harvested = logs.some((log) => log.kind === 'harvested')
+  const [saveStatus, setSaveStatus] = useState<'idle' | 'saving' | 'saved'>('idle')
 
   function update<K extends keyof Planting>(key: K, value: Planting[K]) {
-    setDraft((d) => ({ ...d, [key]: value }))
+    setDraft((current) => ({ ...current, [key]: value }))
+    setSaveStatus('idle')
+  }
+
+  function pickCrop(crop: CatalogCrop) {
+    setDraft((current) => ({
+      ...current,
+      sourceCropId: crop.source === 'user' ? crop.id : null,
+      cropName: crop.name,
+      plantsPerSq: crop.plantsPerSq,
+      daysToHarvest: crop.daysToMaturity,
+      harvestDuration: crop.harvestWindowDays,
+    }))
+    setSaveStatus('idle')
   }
 
   async function save() {
+    setSaveStatus('saving')
     try {
-      await plantingsRepo.put(draft)
-    } catch (e) {
-      console.error(e)
+      await savePlanting(draft)
+      setSaveStatus('saved')
+      setTimeout(() => setSaveStatus('idle'), 2000)
+    } catch (error) {
+      console.error(error)
+      setSaveStatus('idle')
     }
   }
 
-  function pickCrop(c: Crop) {
-    setDraft((d) => ({
-      ...d,
-      cropId: c.id,
-      cropName: c.name,
-      plantsPerSq: c.plantsPerSq,
-      daysToHarvest: c.daysToMaturity,
-      harvestDuration: c.harvestWindowDays,
-    }))
-  }
-
-  async function addLog(kind: LogEntry['kind']) {
-    await logsRepo.add({
+  async function toggleLog(kind: LogEntry['kind']) {
+    const matching = logs.filter((log) => log.kind === kind)
+    if (matching.length > 0) {
+      await Promise.all(matching.map((log) => deleteLog(log.id)))
+      return
+    }
+    await addLog({
       id: newId(),
       plantingId: planting.id,
       kind,
@@ -186,39 +168,24 @@ function PlantingRow({
     })
   }
 
-  async function clearLogs(kind: LogEntry['kind']) {
-    const matching = (logs ?? []).filter((l) => l.kind === kind)
-    await Promise.all(matching.map((l) => logsRepo.delete(l.id)))
-  }
-
   const start = harvestStartDate(draft)
   const end = harvestEndDate(draft)
 
   return (
     <div className="rounded-md border border-leaf-100 bg-leaf-50/40 p-3">
       <div className="flex items-center gap-2 text-xs text-stone-500">
-        <span className="rounded bg-leaf-100 px-1.5 py-0.5 font-mono text-leaf-700">
-          #{draft.sequenceIndex + 1}
-        </span>
+        <span className="rounded bg-leaf-100 px-1.5 py-0.5 font-mono text-leaf-700">#{draft.sequenceIndex + 1}</span>
         <span>
-          Harvest window: <strong>{toISODate(start)}</strong> → <strong>{toISODate(end)}</strong>
+          Harvest window: <strong>{toISODate(start)}</strong> to <strong>{toISODate(end)}</strong>
         </span>
-        <button
-          type="button"
-          onClick={onDelete}
-          className="ml-auto text-xs text-red-600 hover:underline"
-        >
+        <button type="button" onClick={onDelete} className="ml-auto text-xs text-red-600 hover:underline">
           delete
         </button>
       </div>
 
       <div className="mt-2 grid grid-cols-2 gap-3 text-sm sm:grid-cols-4">
         <Field label="Crop" className="col-span-2">
-          <CropAutocomplete
-            value={draft.cropName}
-            onChange={(v) => update('cropName', v)}
-            onPickCrop={pickCrop}
-          />
+          <CropAutocomplete value={draft.cropName} onChange={(value) => update('cropName', value)} onPickCrop={pickCrop} />
         </Field>
         <Field label="Plants / sq">
           <input
@@ -256,7 +223,7 @@ function PlantingRow({
             className="w-full rounded border border-stone-300 px-2 py-1.5"
           />
         </Field>
-        <Field label="Yield / plant" className="col-span-1">
+        <Field label="Yield / plant">
           <input
             type="number"
             min={0}
@@ -280,29 +247,30 @@ function PlantingRow({
         <button
           type="button"
           onClick={save}
-          className="rounded-md bg-stone-800 px-2.5 py-1 font-medium text-white hover:bg-stone-700"
+          disabled={saveStatus === 'saving' || saveStatus === 'saved'}
+          className={`rounded-md px-2.5 py-1 font-medium transition-colors ${
+            saveStatus === 'saved' ? 'bg-green-600 text-white' : 'bg-stone-800 text-white hover:bg-stone-700'
+          }`}
         >
-          Save
+          {saveStatus === 'saved' ? 'Saved' : saveStatus === 'saving' ? 'Saving...' : 'Save'}
         </button>
         <button
           type="button"
-          onClick={() => (planted ? clearLogs('planted') : addLog('planted'))}
+          onClick={() => void toggleLog('planted')}
           className={`rounded-md border px-2.5 py-1 ${
             planted ? 'border-leaf-400 bg-leaf-100 text-leaf-800' : 'border-stone-300 text-stone-600'
           }`}
         >
-          {planted ? '✓ Planted' : 'Mark planted'}
+          {planted ? 'Planted' : 'Mark planted'}
         </button>
         <button
           type="button"
-          onClick={() => (harvested ? clearLogs('harvested') : addLog('harvested'))}
+          onClick={() => void toggleLog('harvested')}
           className={`rounded-md border px-2.5 py-1 ${
-            harvested
-              ? 'border-amber-400 bg-amber-100 text-amber-800'
-              : 'border-stone-300 text-stone-600'
+            harvested ? 'border-amber-400 bg-amber-100 text-amber-800' : 'border-stone-300 text-stone-600'
           }`}
         >
-          {harvested ? '✓ Harvested' : 'Mark harvested'}
+          {harvested ? 'Harvested' : 'Mark harvested'}
         </button>
       </div>
     </div>

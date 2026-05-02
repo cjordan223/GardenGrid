@@ -1,8 +1,9 @@
 import * as Dialog from '@radix-ui/react-dialog'
 import { useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
-import { Crop } from '../db/zod'
-import { cropsRepo } from '../db/repos/crops'
+import { useAppData } from '../data/app-data-context'
+import { UserCropEditable } from '../data/zod'
+import type { UserCrop } from '../data/zod'
 import { newId } from '../lib/id'
 
 type FormValues = {
@@ -18,19 +19,20 @@ type FormValues = {
 
 const PLANTS_PER_SQ_OPTIONS = [1, 2, 4, 8, 9, 16, 36] as const
 
+const inputClass = 'w-full rounded-lg border border-soil-200 bg-white px-3 py-2 text-sm text-soil-800 transition-colors focus:border-leaf-400 focus:outline-none'
+
 export function CropDialog({
   open,
   onOpenChange,
   initial,
 }: {
   open: boolean
-  onOpenChange: (v: boolean) => void
-  initial?: Crop
+  onOpenChange: (value: boolean) => void
+  initial?: UserCrop
 }) {
+  const { saveUserCrop } = useAppData()
   const form = useForm<FormValues>({
-    resolver: zodResolver(
-      Crop.omit({ id: true, source: true, imageUrl: true }) as never
-    ),
+    resolver: zodResolver(UserCropEditable as never),
     defaultValues: initial
       ? {
           name: initial.name,
@@ -52,17 +54,13 @@ export function CropDialog({
           lifecycle: 'annual',
           notes: '',
         },
-    values: undefined,
   })
 
   async function onSubmit(values: FormValues) {
-    const next: Crop = Crop.parse({
+    await saveUserCrop({
       ...values,
       id: initial?.id ?? newId(),
-      source: initial?.source ?? 'user',
-      imageUrl: initial?.imageUrl,
     })
-    await cropsRepo.put(next)
     onOpenChange(false)
     form.reset()
   }
@@ -70,42 +68,32 @@ export function CropDialog({
   return (
     <Dialog.Root open={open} onOpenChange={onOpenChange}>
       <Dialog.Portal>
-        <Dialog.Overlay className="fixed inset-0 bg-black/40" />
-        <Dialog.Content className="fixed left-1/2 top-1/2 w-[min(560px,90vw)] -translate-x-1/2 -translate-y-1/2 rounded-lg bg-white p-5 shadow-xl">
-          <Dialog.Title className="text-lg font-semibold text-leaf-800">
+        <Dialog.Overlay className="fixed inset-0 bg-soil-900/40" />
+        <Dialog.Content className="fixed left-1/2 top-1/2 w-[min(560px,90vw)] -translate-x-1/2 -translate-y-1/2 rounded-xl bg-white p-6 shadow-xl shadow-soil-900/20">
+          <Dialog.Title className="font-display text-lg font-semibold text-leaf-800">
             {initial ? `Edit ${initial.name}` : 'Add crop'}
           </Dialog.Title>
-          <form
-            onSubmit={form.handleSubmit(onSubmit)}
-            className="mt-4 grid grid-cols-2 gap-3 text-sm"
-          >
+          <form onSubmit={form.handleSubmit(onSubmit)} className="mt-4 grid grid-cols-2 gap-3 text-sm">
             <Field label="Name" className="col-span-2">
-              <input
-                type="text"
-                {...form.register('name')}
-                className="w-full rounded border border-stone-300 px-2 py-1.5"
-              />
+              <input type="text" {...form.register('name')} className={inputClass} />
               <FieldError msg={form.formState.errors.name?.message} />
             </Field>
 
             <Field label="Plants / square">
               <select
                 {...form.register('plantsPerSq', { valueAsNumber: true })}
-                className="w-full rounded border border-stone-300 px-2 py-1.5"
+                className={inputClass}
               >
-                {PLANTS_PER_SQ_OPTIONS.map((n) => (
-                  <option key={n} value={n}>
-                    {n}
+                {PLANTS_PER_SQ_OPTIONS.map((count) => (
+                  <option key={count} value={count}>
+                    {count}
                   </option>
                 ))}
               </select>
             </Field>
 
             <Field label="Lifecycle">
-              <select
-                {...form.register('lifecycle')}
-                className="w-full rounded border border-stone-300 px-2 py-1.5"
-              >
+              <select {...form.register('lifecycle')} className={inputClass}>
                 <option value="annual">annual</option>
                 <option value="perennial">perennial</option>
               </select>
@@ -116,7 +104,7 @@ export function CropDialog({
                 type="number"
                 min={1}
                 {...form.register('daysToMaturity', { valueAsNumber: true })}
-                className="w-full rounded border border-stone-300 px-2 py-1.5"
+                className={inputClass}
               />
             </Field>
 
@@ -125,7 +113,7 @@ export function CropDialog({
                 type="number"
                 min={0}
                 {...form.register('harvestWindowDays', { valueAsNumber: true })}
-                className="w-full rounded border border-stone-300 px-2 py-1.5"
+                className={inputClass}
               />
             </Field>
 
@@ -134,7 +122,7 @@ export function CropDialog({
                 type="number"
                 min={0}
                 {...form.register('wateringIntervalDays', { valueAsNumber: true })}
-                className="w-full rounded border border-stone-300 px-2 py-1.5"
+                className={inputClass}
               />
             </Field>
 
@@ -143,23 +131,19 @@ export function CropDialog({
                 type="number"
                 min={0}
                 {...form.register('fertilizingIntervalDays', { valueAsNumber: true })}
-                className="w-full rounded border border-stone-300 px-2 py-1.5"
+                className={inputClass}
               />
             </Field>
 
             <Field label="Notes" className="col-span-2">
-              <textarea
-                rows={2}
-                {...form.register('notes')}
-                className="w-full rounded border border-stone-300 px-2 py-1.5"
-              />
+              <textarea rows={2} {...form.register('notes')} className={inputClass} />
             </Field>
 
             <div className="col-span-2 mt-2 flex justify-end gap-2">
               <Dialog.Close asChild>
                 <button
                   type="button"
-                  className="rounded-md border border-stone-300 px-3 py-1.5 text-sm hover:bg-stone-50"
+                  className="rounded-lg border border-soil-200 px-4 py-2 text-sm text-soil-600 transition-colors hover:bg-soil-50"
                 >
                   Cancel
                 </button>
@@ -167,7 +151,7 @@ export function CropDialog({
               <button
                 type="submit"
                 disabled={form.formState.isSubmitting}
-                className="rounded-md bg-leaf-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-leaf-700 disabled:opacity-50"
+                className="rounded-lg bg-terra-500 px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-terra-600 disabled:opacity-50"
               >
                 Save
               </button>
@@ -189,8 +173,8 @@ function Field({
   className?: string
 }) {
   return (
-    <label className={`flex flex-col gap-1 ${className ?? ''}`}>
-      <span className="text-xs uppercase tracking-wide text-stone-500">{label}</span>
+    <label className={`flex flex-col gap-1.5 ${className ?? ''}`}>
+      <span className="text-xs uppercase tracking-wide text-soil-400">{label}</span>
       {children}
     </label>
   )

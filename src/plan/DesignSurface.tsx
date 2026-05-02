@@ -1,20 +1,15 @@
-import { useCallback, useEffect, useMemo } from 'react'
+import { useCallback, useMemo } from 'react'
 import { DndContext, PointerSensor, useSensor, useSensors } from '@dnd-kit/core'
 import type { DragEndEvent } from '@dnd-kit/core'
 import * as ContextMenu from '@radix-ui/react-context-menu'
-import { useLiveQuery } from 'dexie-react-hooks'
-import { db } from '../db/schema'
-import { bedsRepo } from '../db/repos/beds'
-import { gardensRepo } from '../db/repos/gardens'
+import { useAppData } from '../data/app-data-context'
 import { newId } from '../lib/id'
-import type { Bed } from '../db/zod'
+import type { Bed } from '../data/zod'
 import { BedView } from './Bed'
 import { Item } from './contextMenuPrimitives'
 import { cellSizePx, usePlanStore } from './planStore'
 import { useDragRect } from './useDragRect'
 
-// Surface auto-sizes to fit beds + a small buffer of empty cells you can
-// drag into. Bumps up as beds are placed near the right/bottom edge.
 const MIN_W = 16
 const MIN_H = 12
 const BUFFER = 4
@@ -22,9 +17,9 @@ const BUFFER = 4
 function surfaceExtent(beds: Bed[] | undefined): { w: number; h: number } {
   let maxR = 0
   let maxB = 0
-  for (const b of beds ?? []) {
-    maxR = Math.max(maxR, b.x + b.w)
-    maxB = Math.max(maxB, b.y + b.h)
+  for (const bed of beds ?? []) {
+    maxR = Math.max(maxR, bed.x + bed.w)
+    maxB = Math.max(maxB, bed.y + bed.h)
   }
   return {
     w: Math.max(MIN_W, maxR + BUFFER),
@@ -37,55 +32,52 @@ export function DesignSurface({
 }: {
   onOpenSquare: (bedId: string, sx: number, sy: number) => void
 }) {
+  const layoutEditMode = usePlanStore((s) => s.layoutEditMode)
   const zoomLevel = usePlanStore((s) => s.zoomLevel)
   const cellSize = cellSizePx(zoomLevel)
   const clipboardBed = usePlanStore((s) => s.clipboardBed)
   const setContextCell = usePlanStore((s) => s.setContextCell)
   const contextCell = usePlanStore((s) => s.contextCell)
-
-  const garden = useLiveQuery(() => db.gardens.toCollection().first(), [])
-  const beds = useLiveQuery(
-    async () => (garden ? bedsRepo.byGarden(garden.id) : []),
-    [garden?.id]
-  )
+  const { beds, garden, saveBed } = useAppData()
 
   const onCommitDragRect = useCallback(
-    async (r: { x: number; y: number; w: number; h: number }) => {
+    async (rect: { x: number; y: number; w: number; h: number }) => {
       if (!garden) return
-      if (overlapsAny(r, beds ?? [])) return
-      await bedsRepo.put({
+      if (overlapsAny(rect, beds)) return
+      await saveBed({
         id: newId(),
         gardenId: garden.id,
-        x: r.x,
-        y: r.y,
-        w: r.w,
-        h: r.h,
+        x: rect.x,
+        y: rect.y,
+        w: rect.w,
+        h: rect.h,
         title: '',
-        updatedAt: 0,
+        updatedAt: new Date().toISOString(),
       })
     },
-    [garden, beds]
+    [beds, garden, saveBed]
   )
 
   const { rect, onPointerDown } = useDragRect({ cellSize, onCommit: onCommitDragRect })
 
   const onDragEnd = useCallback(
-    async (e: DragEndEvent) => {
-      const data = e.active.data.current as { kind: string; bed: Bed } | undefined
+    async (event: DragEndEvent) => {
+      if (!layoutEditMode) return
+      const data = event.active.data.current as { kind: string; bed: Bed } | undefined
       if (!data || data.kind !== 'bed') return
-      const dx = Math.round(e.delta.x / cellSize)
-      const dy = Math.round(e.delta.y / cellSize)
+      const dx = Math.round(event.delta.x / cellSize)
+      const dy = Math.round(event.delta.y / cellSize)
       if (dx === 0 && dy === 0) return
-      const b = data.bed
-      const moved: Bed = { ...b, x: b.x + dx, y: b.y + dy }
-      if (overlapsAny(moved, (beds ?? []).filter((other) => other.id !== b.id))) return
-      await bedsRepo.put(moved)
+      const moved = { ...data.bed, x: data.bed.x + dx, y: data.bed.y + dy }
+      if (overlapsAny(moved, beds.filter((other) => other.id !== data.bed.id))) return
+      await saveBed(moved)
     },
-    [cellSize, beds]
+    [beds, cellSize, layoutEditMode, saveBed]
   )
 
   const onPaste = useCallback(
     async (atCell: { x: number; y: number }) => {
+      if (!layoutEditMode) return
       if (!clipboardBed || !garden) return
       const bed: Bed = {
         id: newId(),
@@ -95,25 +87,16 @@ export function DesignSurface({
         w: clipboardBed.w,
         h: clipboardBed.h,
         title: clipboardBed.title,
-        updatedAt: 0,
+        updatedAt: new Date().toISOString(),
       }
-      if (overlapsAny(bed, beds ?? [])) return
-      await bedsRepo.put(bed)
+      if (overlapsAny(bed, beds)) return
+      await saveBed(bed)
     },
-    [clipboardBed, garden, beds]
+    [beds, clipboardBed, garden, layoutEditMode, saveBed]
   )
 
-  // Reset zoom level write-through to garden record on change.
-  // (Cheap to call; useLiveQuery already debounces re-renders.)
-  useSyncZoomToGarden(zoomLevel)
-
   const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 4 } }))
-
-  const dimensionLabel = useMemo(() => {
-    if (!rect) return null
-    return `${rect.w}×${rect.h}`
-  }, [rect])
-
+  const dimensionLabel = useMemo(() => (rect ? `${rect.w}x${rect.h}` : null), [rect])
   const extent = useMemo(() => surfaceExtent(beds), [beds])
 
   return (
@@ -121,7 +104,7 @@ export function DesignSurface({
       <ContextMenu.Root>
         <ContextMenu.Trigger asChild>
           <div
-            onPointerDown={onPointerDown}
+            onPointerDown={layoutEditMode ? onPointerDown : undefined}
             onContextMenu={(e) => {
               const bbox = e.currentTarget.getBoundingClientRect()
               const cx = Math.floor((e.clientX - bbox.left) / cellSize)
@@ -137,8 +120,14 @@ export function DesignSurface({
             }}
             className="relative bg-white"
           >
-            {beds?.map((b) => (
-              <BedView key={b.id} bed={b} cellSize={cellSize} onOpenSquare={onOpenSquare} />
+            {beds.map((bed) => (
+              <BedView
+                key={bed.id}
+                bed={bed}
+                cellSize={cellSize}
+                onOpenSquare={onOpenSquare}
+                layoutEditMode={layoutEditMode}
+              />
             ))}
             {rect && (
               <div
@@ -152,7 +141,7 @@ export function DesignSurface({
                 className="pointer-events-none rounded border-2 border-dashed border-leaf-500 bg-leaf-200/40"
               >
                 {dimensionLabel && (
-                  <span className="absolute right-1 bottom-1 rounded bg-leaf-700 px-1.5 py-0.5 text-[10px] font-medium text-white">
+                  <span className="absolute bottom-1 right-1 rounded bg-leaf-700 px-1.5 py-0.5 text-[10px] font-medium text-white">
                     {dimensionLabel}
                   </span>
                 )}
@@ -166,13 +155,18 @@ export function DesignSurface({
             onCloseAutoFocus={(e) => e.preventDefault()}
           >
             <Item
+              disabled={!layoutEditMode || !clipboardBed}
               onSelect={() => {
                 if (!clipboardBed) return
                 const at = contextCell ?? { x: 0, y: 0 }
                 void onPaste(at)
               }}
             >
-              {clipboardBed ? `Paste bed (${clipboardBed.w}×${clipboardBed.h})` : 'Nothing to paste'}
+              {!layoutEditMode
+                ? 'Enable layout edit to paste'
+                : clipboardBed
+                  ? `Paste bed (${clipboardBed.w}x${clipboardBed.h})`
+                  : 'Nothing to paste'}
             </Item>
           </ContextMenu.Content>
         </ContextMenu.Portal>
@@ -183,24 +177,10 @@ export function DesignSurface({
 
 function overlapsAny(a: { x: number; y: number; w: number; h: number }, beds: Bed[]) {
   return beds.some(
-    (b) =>
-      a.x < b.x + b.w &&
-      a.x + a.w > b.x &&
-      a.y < b.y + b.h &&
-      a.y + a.h > b.y
+    (bed) =>
+      a.x < bed.x + bed.w &&
+      a.x + a.w > bed.x &&
+      a.y < bed.y + bed.h &&
+      a.y + a.h > bed.y
   )
-}
-
-function useSyncZoomToGarden(zoomLevel: number) {
-  useEffect(() => {
-    let cancelled = false
-    void (async () => {
-      const g = await db.gardens.toCollection().first()
-      if (!g || cancelled || g.zoomLevel === zoomLevel) return
-      await gardensRepo.put({ ...g, zoomLevel })
-    })()
-    return () => {
-      cancelled = true
-    }
-  }, [zoomLevel])
 }

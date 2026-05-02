@@ -1,28 +1,20 @@
-import { useLiveQuery } from 'dexie-react-hooks'
-import { db } from '../db/schema'
+import { useMemo } from 'react'
+import { useAppData } from '../data/app-data-context'
 
 export function Totals() {
-  const stats = useLiveQuery(async () => {
-    const beds = await db.beds.toArray()
-    const plantings = await db.plantings.toArray()
-
-    const totalSquares = beds.reduce((sum, b) => sum + b.w * b.h, 0)
-
+  const { beds, plantings } = useAppData()
+  const stats = useMemo(() => {
+    const totalSquares = beds.reduce((sum, bed) => sum + bed.w * bed.h, 0)
     const occupied = new Set<string>()
-    for (const p of plantings) {
-      occupied.add(`${p.bedId}:${p.sx}:${p.sy}`)
-    }
+    for (const planting of plantings) occupied.add(`${planting.bedId}:${planting.sx}:${planting.sy}`)
     const planted = occupied.size
-
     return {
       bedsCount: beds.length,
       totalSquares,
       planted,
       pct: totalSquares > 0 ? Math.round((planted / totalSquares) * 100) : 0,
     }
-  }, [])
-
-  if (!stats) return null
+  }, [beds, plantings])
 
   return (
     <dl className="grid grid-cols-2 gap-y-2">

@@ -1,5 +1,5 @@
 import { addDays, parseISO, format } from 'date-fns'
-import type { Planting } from '../db/zod'
+import type { Planting } from '../data/zod'
 
 export function plantDateAsDate(p: Pick<Planting, 'plantDate'>): Date {
   return parseISO(p.plantDate)
