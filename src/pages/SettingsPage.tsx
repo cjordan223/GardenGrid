@@ -124,31 +124,34 @@ export function SettingsPage() {
 
         <Section title="Garden Helper Runtime">
           <p className="mt-1.5 text-sm leading-6 text-soil-600">
-            The helper chat on the Plan page is tuned for a local OpenAI-compatible endpoint running on your Mac mini.
-            Based on the current hardware profile, the primary recommendation is <span className="font-medium text-soil-700">Ollama + <code>qwen3:30b</code></span>:
-            strong text reasoning, strong tool-style behavior, and a model size that fits comfortably inside 64 GB unified memory.
+            The helper chat on the Plan page calls a configured OpenAI-compatible endpoint directly from the browser.
+            Use a runtime and model that are reachable from the browser and return normal assistant text from
+            <code> /chat/completions</code>.
           </p>
           <div className="mt-4 space-y-3 text-sm text-soil-600">
             <div className="rounded-lg border border-soil-200 bg-soil-50 px-4 py-3">
-              <div className="font-medium text-soil-800">Recommended defaults</div>
+              <div className="font-medium text-soil-800">Environment variables</div>
               <div className="mt-2 space-y-1 font-mono text-xs text-soil-500">
-                <div>VITE_GARDEN_HELPER_BASE_URL=http://192.168.1.19:11434/v1</div>
-                <div>VITE_GARDEN_HELPER_MODEL=qwen3:30b</div>
+                <div>VITE_GARDEN_HELPER_BASE_URL=http://127.0.0.1:11434/v1</div>
+                <div>VITE_GARDEN_HELPER_MODEL=gemma3:12b-it-qat</div>
                 <div>VITE_GARDEN_HELPER_API_KEY=ollama</div>
+                <div>VITE_GARDEN_HELPER_MAX_TOKENS=700</div>
+                <div>VITE_GARDEN_HELPER_TIMEOUT_MS=45000</div>
               </div>
             </div>
             <div className="rounded-lg bg-white px-4 py-3">
-              <div className="font-medium text-soil-800">Why this model</div>
+              <div className="font-medium text-soil-800">Model behavior</div>
               <p className="mt-1.5 text-xs leading-5 text-soil-500">
-                For this app, text quality, instruction-following, and future tool-calling matter more than image input. <code>qwen3:30b</code> is the best fit for a plan-aware garden assistant on this Mac mini. If you later want image-first diagnostics for leaf or pest photos, the next fallback to test is <code>mistral-small3.1</code> or <code>gemma3:27b</code>.
+                For this app, concise instruction-following usually matters more than step-by-step reasoning output.
+                The helper strips common thinking blocks and can disable Qwen3 thinking mode, but non-thinking models
+                generally produce cleaner responses for the panel.
               </p>
             </div>
             <div className="rounded-lg bg-white px-4 py-3">
-              <div className="font-medium text-soil-800">Run locally</div>
+              <div className="font-medium text-soil-800">Runtime access</div>
               <p className="mt-1.5 text-xs leading-5 text-soil-500">
-                The Plan page helper calls the Mac mini runtime directly from the browser. Set the
-                <code> VITE_GARDEN_HELPER_* </code> values in your local env so the MacBook browser targets the
-                remote Ollama host instead of a local proxy hop.
+                Set the <code> VITE_GARDEN_HELPER_* </code> values in the local env for the host the browser should
+                call. The endpoint must allow browser requests from the app origin.
               </p>
             </div>
           </div>

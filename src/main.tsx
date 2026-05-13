@@ -4,14 +4,17 @@ import { createBrowserRouter, Navigate, RouterProvider } from 'react-router-dom'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import './index.css'
 import { AppShell } from './app/AppShell'
-import { PlanPage } from './pages/PlanPage'
-import { CalendarPage } from './pages/CalendarPage'
-import { CatalogPage } from './pages/CatalogPage'
-import { SettingsPage } from './pages/SettingsPage'
+import {
+  AuthCallbackPageLazy,
+  AuthPageLazy,
+  CalendarPageLazy,
+  CatalogPageLazy,
+  CentralCoastGuidePageLazy,
+  PlanPageLazy,
+  SettingsPageLazy,
+} from './app/lazyRoutes'
+import { AppRouteBoundary, FullPageRouteBoundary } from './app/routeSuspense'
 import { LandingPage } from './pages/LandingPage'
-import { AuthPage } from './pages/AuthPage'
-import { AuthCallbackPage } from './pages/AuthCallbackPage'
-import { CentralCoastGuidePage } from './pages/CentralCoastGuidePage'
 import { AuthProvider } from './auth/AuthProvider'
 import { RequireAuth } from './auth/RequireAuth'
 import { AppDataProvider } from './data/AppDataProvider'
@@ -39,8 +42,22 @@ const queryClient = new QueryClient()
 
 const router = createBrowserRouter([
   { path: '/', element: <LandingPage /> },
-  { path: '/auth', element: <AuthPage /> },
-  { path: '/auth/callback', element: <AuthCallbackPage /> },
+  {
+    path: '/auth',
+    element: (
+      <FullPageRouteBoundary>
+        <AuthPageLazy />
+      </FullPageRouteBoundary>
+    ),
+  },
+  {
+    path: '/auth/callback',
+    element: (
+      <FullPageRouteBoundary>
+        <AuthCallbackPageLazy />
+      </FullPageRouteBoundary>
+    ),
+  },
   {
     path: '/app',
     element: (
@@ -52,11 +69,46 @@ const router = createBrowserRouter([
     ),
     children: [
       { index: true, element: <Navigate to="/app/plan" replace /> },
-      { path: 'plan', element: <PlanPage /> },
-      { path: 'calendar', element: <CalendarPage /> },
-      { path: 'catalog', element: <CatalogPage /> },
-      { path: 'settings', element: <SettingsPage /> },
-      { path: 'guide/central-coast', element: <CentralCoastGuidePage /> },
+      {
+        path: 'plan',
+        element: (
+          <AppRouteBoundary>
+            <PlanPageLazy />
+          </AppRouteBoundary>
+        ),
+      },
+      {
+        path: 'calendar',
+        element: (
+          <AppRouteBoundary>
+            <CalendarPageLazy />
+          </AppRouteBoundary>
+        ),
+      },
+      {
+        path: 'catalog',
+        element: (
+          <AppRouteBoundary>
+            <CatalogPageLazy />
+          </AppRouteBoundary>
+        ),
+      },
+      {
+        path: 'settings',
+        element: (
+          <AppRouteBoundary>
+            <SettingsPageLazy />
+          </AppRouteBoundary>
+        ),
+      },
+      {
+        path: 'guide/central-coast',
+        element: (
+          <AppRouteBoundary>
+            <CentralCoastGuidePageLazy />
+          </AppRouteBoundary>
+        ),
+      },
     ],
   },
 ])

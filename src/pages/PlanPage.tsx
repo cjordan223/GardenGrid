@@ -43,7 +43,7 @@ export function PlanPage() {
         <GardenHelperRail />
         <div className="flex-1 overflow-auto bg-stone-50 p-6">
           <DesignSurface onOpenSquare={(bedId, sx, sy) => setTarget({ bedId, sx, sy })} />
-          <p data-print-hide className="mt-4 max-w-md text-xs text-stone-400">
+          <p className="mt-4 max-w-md text-xs text-stone-400">
             Click a square to plant · Cmd/Ctrl-click or Shift-click to select multiple · right-click for actions
             {layoutEditMode
               ? ' · drag empty space to place a bed · drag a bed to move.'

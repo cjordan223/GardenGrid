@@ -26,10 +26,7 @@ export function PlanToolbar() {
   }
 
   return (
-    <div
-      data-print-hide
-      className="flex items-center gap-2 border-b border-soil-200 bg-white px-4 py-2.5 text-sm"
-    >
+    <div className="flex items-center gap-2 border-b border-soil-200 bg-white px-4 py-2.5 text-sm">
       <button
         type="button"
         onClick={() => setAddingBed(true)}
@@ -37,13 +34,6 @@ export function PlanToolbar() {
         className="rounded-lg bg-terra-500 px-3 py-1.5 text-sm font-medium text-white transition-colors hover:bg-terra-600 disabled:cursor-not-allowed disabled:opacity-40"
       >
         + Add bed
-      </button>
-      <button
-        type="button"
-        onClick={() => window.print()}
-        className="rounded-lg border border-soil-200 px-3 py-1.5 text-sm text-soil-600 transition-colors hover:bg-soil-50"
-      >
-        Print
       </button>
       <div className="flex items-center rounded-lg border border-soil-200 bg-soil-50 p-0.5">
         {(['visual', 'info'] as const).map((mode) => {

@@ -3,22 +3,17 @@ import { Link } from 'react-router-dom'
 import { useAppData } from '../data/app-data-context'
 import { buildGardenHelperSystemPrompt } from './gardenHelperContext'
 import { readGopherProtectionConfirmed } from '../plan/planningPreferences'
-
-type ChatMessage = {
-  role: 'user' | 'assistant'
-  content: string
-}
-
-type DirectHelperResponse = {
-  choices?: Array<{
-    message?: {
-      content?: string | Array<{ text?: string } | string>
-    }
-  }>
-  model?: string
-  usage?: unknown
-  error?: { message?: string } | string
-}
+import {
+  type ChatMessage,
+  type DirectHelperResponse,
+  defaultMaxTokensForModel,
+  describeMissingAssistantReply,
+  extractAssistantReply,
+  formatUpstreamError,
+  helperNumber,
+  normalizeBaseUrl,
+  shouldDisableThinking,
+} from './directHelperRuntime'
 
 const STARTER_PROMPTS = [
   'What should I plant next to improve this plan?',
@@ -27,9 +22,13 @@ const STARTER_PROMPTS = [
 ]
 
 const DIRECT_HELPER_BASE_URL = normalizeBaseUrl(import.meta.env.VITE_GARDEN_HELPER_BASE_URL ?? 'http://192.168.1.19:11434/v1')
-const DIRECT_HELPER_MODEL = import.meta.env.VITE_GARDEN_HELPER_MODEL ?? 'qwen3:30b'
+const DIRECT_HELPER_MODEL = import.meta.env.VITE_GARDEN_HELPER_MODEL ?? 'gemma3:12b-it-qat'
 const DIRECT_HELPER_API_KEY = import.meta.env.VITE_GARDEN_HELPER_API_KEY ?? 'ollama'
-const DIRECT_HELPER_TIMEOUT_MS = Number(import.meta.env.VITE_GARDEN_HELPER_TIMEOUT_MS ?? 45000)
+const DIRECT_HELPER_MAX_TOKENS = helperNumber(
+  import.meta.env.VITE_GARDEN_HELPER_MAX_TOKENS,
+  defaultMaxTokensForModel(DIRECT_HELPER_MODEL)
+)
+const DIRECT_HELPER_TIMEOUT_MS = helperNumber(import.meta.env.VITE_GARDEN_HELPER_TIMEOUT_MS, 45000)
 
 type GardenHelperPanelProps = {
   className?: string
@@ -77,7 +76,7 @@ export function GardenHelperPanel({ className = 'mt-6' }: GardenHelperPanelProps
           model: DIRECT_HELPER_MODEL,
           messages: [{ role: 'system', content: systemPrompt }, ...nextHistory],
           temperature: 0.2,
-          max_tokens: 700,
+          max_tokens: DIRECT_HELPER_MAX_TOKENS,
           ...(shouldDisableThinking(DIRECT_HELPER_MODEL) ? { think: false } : {}),
         }),
         signal: AbortSignal.timeout(DIRECT_HELPER_TIMEOUT_MS),
@@ -91,9 +90,9 @@ export function GardenHelperPanel({ className = 'mt-6' }: GardenHelperPanelProps
         )
       }
 
-      const reply = normalizeAssistantContent(payload?.choices?.[0]?.message?.content)
+      const reply = extractAssistantReply(payload)
       if (!reply) {
-        throw new Error('The helper runtime returned no assistant text.')
+        throw new Error(describeMissingAssistantReply(payload))
       }
 
       setMessages((current) => [...current, { role: 'assistant', content: reply }])
@@ -215,32 +214,4 @@ export function GardenHelperPanel({ className = 'mt-6' }: GardenHelperPanelProps
       </div>
     </section>
   )
-}
-
-function normalizeBaseUrl(value: string) {
-  return value.trim().replace(/\/+$/, '')
-}
-
-function normalizeAssistantContent(content: string | Array<{ text?: string } | string> | undefined) {
-  if (typeof content === 'string') return content.trim()
-  if (!Array.isArray(content)) return ''
-
-  return content
-    .map((part) => {
-      if (typeof part === 'string') return part
-      if (part && typeof part === 'object' && typeof part.text === 'string') return part.text
-      return ''
-    })
-    .join('')
-    .trim()
-}
-
-function formatUpstreamError(error: DirectHelperResponse['error']) {
-  if (typeof error === 'string') return error
-  if (error && typeof error === 'object' && typeof error.message === 'string') return error.message
-  return null
-}
-
-function shouldDisableThinking(model: string) {
-  return model.startsWith('qwen3')
 }

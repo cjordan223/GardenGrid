@@ -72,11 +72,7 @@ export function AppShell() {
   return (
     <div className="flex h-screen w-screen overflow-hidden">
       {/* Desktop sidebar */}
-      <aside
-        data-print-hide
-        className="hidden w-52 shrink-0 flex-col sm:flex"
-        style={{ background: FOREST }}
-      >
+      <aside className="hidden w-52 shrink-0 flex-col sm:flex" style={{ background: FOREST }}>
         <div className="px-5 pt-7 pb-5" style={{ borderBottom: '1px solid rgba(255,255,255,0.08)' }}>
           <div className="font-display text-xl font-semibold text-white tracking-tight">Garden Grid</div>
           <div className="mt-1 text-xs truncate" style={{ color: 'rgba(255,255,255,0.35)' }}>{title}</div>
@@ -120,7 +116,6 @@ export function AppShell() {
 
       {/* Mobile bottom nav */}
       <nav
-        data-print-hide
         className="fixed bottom-0 left-0 right-0 z-20 flex w-full items-center border-t border-soil-200 bg-white sm:hidden"
         style={{ paddingBottom: 'env(safe-area-inset-bottom)' }}
       >

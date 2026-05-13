@@ -1,12 +1,16 @@
-import { useState } from 'react'
-import { GardenHelperPanel } from './GardenHelperPanel'
+import { Suspense, lazy, useState } from 'react'
+
+const GardenHelperPanel = lazy(() =>
+  import('./GardenHelperPanel').then((module) => ({
+    default: module.GardenHelperPanel,
+  }))
+)
 
 export function GardenHelperRail() {
   const [open, setOpen] = useState(true)
 
   return (
     <aside
-      data-print-hide
       className={`flex shrink-0 flex-col border-r border-leaf-100 bg-white transition-all ${
         open ? 'w-[380px]' : 'w-10'
       }`}
@@ -27,7 +31,15 @@ export function GardenHelperRail() {
       </button>
       {open && (
         <div className="flex-1 overflow-auto p-4 text-sm">
-          <GardenHelperPanel className="" />
+          <Suspense
+            fallback={
+              <div className="rounded-xl border border-soil-200 bg-soil-50/60 px-4 py-3 text-sm text-soil-500">
+                Loading helper...
+              </div>
+            }
+          >
+            <GardenHelperPanel className="" />
+          </Suspense>
         </div>
       )}
     </aside>

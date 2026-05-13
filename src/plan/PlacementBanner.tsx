@@ -19,10 +19,7 @@ export function PlacementBanner() {
   }
 
   return (
-    <div
-      data-print-hide
-      className="flex items-center gap-3 border-b border-terra-200 bg-terra-50 px-4 py-2.5 text-sm text-terra-900"
-    >
+    <div className="flex items-center gap-3 border-b border-terra-200 bg-terra-50 px-4 py-2.5 text-sm text-terra-900">
       <span className="font-medium text-terra-700">{armed.name}</span>
       <span className="text-terra-600">— click any empty square to plant</span>
       {selection.size > 0 && (

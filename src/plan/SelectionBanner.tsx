@@ -40,10 +40,7 @@ export function SelectionBanner() {
 
   return (
     <>
-      <div
-        data-print-hide
-        className="flex flex-wrap items-center gap-3 border-b border-leaf-200 bg-leaf-50 px-4 py-2.5 text-sm text-leaf-900"
-      >
+      <div className="flex flex-wrap items-center gap-3 border-b border-leaf-200 bg-leaf-50 px-4 py-2.5 text-sm text-leaf-900">
         <span className="text-leaf-700">{selection.size} squares selected</span>
         <button
           type="button"

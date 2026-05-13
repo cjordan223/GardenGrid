@@ -14,9 +14,6 @@ dist-ssr
 .env.*
 !.env.example
 package-lock.json
-data/*.db
-data/*.db-shm
-data/*.db-wal
 supabase/.temp/
 *.local
 

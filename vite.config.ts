@@ -10,11 +10,6 @@ export default defineConfig({
   define: {
     __BUILD_TIME__: JSON.stringify(BUILD_TIME),
   },
-  server: {
-    proxy: {
-      '/api': 'http://127.0.0.1:3001',
-    },
-  },
   plugins: [
     react(),
     tailwindcss(),

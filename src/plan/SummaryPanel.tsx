@@ -13,7 +13,6 @@ export function SummaryPanel({ detail }: Props) {
 
   return (
     <aside
-      data-print-hide
       className={`flex shrink-0 flex-col border-l border-leaf-100 bg-white transition-all ${
         open ? 'w-[420px]' : 'w-10'
       }`}
